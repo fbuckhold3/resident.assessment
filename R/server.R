@@ -1,6 +1,11 @@
 # server.R - Faculty Evaluation App (Complete Rewrite with Observations)
 
 server <- function(input, output, session) {
+
+  # Caps on search results; the click observers below are created once for
+  # exactly this many button slots, so keep these as the single source of truth.
+  MAX_FACULTY_RESULTS <- 10
+  MAX_RESIDENT_RESULTS <- 15
   
   # Reactive values to track app state
   values <- reactiveValues(
@@ -88,7 +93,7 @@ server <- function(input, output, session) {
     filtered <- faculty_data %>%
       filter(!is.na(.data[[name_field]]) & 
                grepl(search_term, tolower(.data[[name_field]]), fixed = TRUE)) %>%
-      head(10)
+      head(MAX_FACULTY_RESULTS)
     
     cat("Faculty search for '", search_term, "' returned ", nrow(filtered), " results\n")
     return(filtered)
@@ -98,55 +103,57 @@ server <- function(input, output, session) {
   # FACULTY SELECTION - Remove notifications
   # ============================================================================
   
-  # Handle faculty selection clicks (UPDATED - no notifications)
-  observe({
-    faculty_results <- values$current_search_results
-    if (!is.null(faculty_results)) {
-      for (i in 1:nrow(faculty_results)) {
-        local({
-          faculty_index <- i
-          button_id <- paste0("select_faculty_", faculty_index)
-          
-          observeEvent(input[[button_id]], {
-            if (!is.null(faculty_results) && faculty_index <= nrow(faculty_results)) {
-              # Stage the faculty and ask them to confirm their identity before
-              # proceeding — guards against selecting the wrong name.
-              values$pending_faculty <- faculty_results[faculty_index, ]
+  # Handle faculty selection clicks.
+  # Observers are created ONCE for a fixed set of button slots (search results
+  # are capped at MAX_FACULTY_RESULTS in filtered_faculty()). Each reads the
+  # *current* results at click time. Previously these were created inside an
+  # observe() that re-ran on every search change, so observers accumulated and
+  # a single click fired handlers holding stale results from earlier
+  # keystrokes — the wrong faculty could be staged and several modals shown.
+  for (i in seq_len(MAX_FACULTY_RESULTS)) {
+    local({
+      faculty_index <- i
+      button_id <- paste0("select_faculty_", faculty_index)
 
-              fac <- values$pending_faculty
-              name_field <- get_field_name(fac, c("fac_name", "name", "faculty_name"))
-              dept_field <- get_field_name(fac, c("fac_div", "department", "division"))
-              role_field <- get_field_name(fac, c("fac_fell", "role", "position"))
-              cat("Pending faculty selection:", fac[[name_field]], "\n")
+      observeEvent(input[[button_id]], {
+        faculty_results <- values$current_search_results
+        if (!is.null(faculty_results) && faculty_index <= nrow(faculty_results)) {
+          # Stage the faculty and ask them to confirm their identity before
+          # proceeding — guards against selecting the wrong name.
+          values$pending_faculty <- faculty_results[faculty_index, ]
 
-              detail_bits <- c(
-                if (!is.null(dept_field) && !is.na(fac[[dept_field]])) paste0(fac[[dept_field]]),
-                if (!is.null(role_field) && !is.na(fac[[role_field]])) paste0("(", fac[[role_field]], ")")
-              )
+          fac <- values$pending_faculty
+          name_field <- get_field_name(fac, c("fac_name", "name", "faculty_name"))
+          dept_field <- get_field_name(fac, c("fac_div", "department", "division"))
+          role_field <- get_field_name(fac, c("fac_fell", "role", "position"))
+          cat("Pending faculty selection:", fac[[name_field]], "\n")
 
-              showModal(modalDialog(
-                title = "Please confirm it's you",
-                div(
-                  p("You're about to sign assessments as:"),
-                  div(class = "faculty-confirm-name",
-                      strong(fac[[name_field]]),
-                      if (length(detail_bits) > 0) tags$div(class = "text-muted",
-                        paste(detail_bits, collapse = " "))
-                  ),
-                  p(class = "mt-3 mb-0", "Is this you?")
-                ),
-                footer = tagList(
-                  actionButton("cancel_faculty_confirm", "No, go back", class = "btn btn-outline-secondary"),
-                  actionButton("confirm_faculty_identity", "Yes, that's me", class = "btn btn-primary")
-                ),
-                easyClose = FALSE
-              ))
-            }
-          })
-        })
-      }
-    }
-  })
+          detail_bits <- c(
+            if (!is.null(dept_field) && !is.na(fac[[dept_field]])) paste0(fac[[dept_field]]),
+            if (!is.null(role_field) && !is.na(fac[[role_field]])) paste0("(", fac[[role_field]], ")")
+          )
+
+          showModal(modalDialog(
+            title = "Please confirm it's you",
+            div(
+              p("You're about to sign assessments as:"),
+              div(class = "faculty-confirm-name",
+                  strong(fac[[name_field]]),
+                  if (length(detail_bits) > 0) tags$div(class = "text-muted",
+                    paste(detail_bits, collapse = " "))
+              ),
+              p(class = "mt-3 mb-0", "Is this you?")
+            ),
+            footer = tagList(
+              actionButton("cancel_faculty_confirm", "No, go back", class = "btn btn-outline-secondary"),
+              actionButton("confirm_faculty_identity", "Yes, that's me", class = "btn btn-primary")
+            ),
+            easyClose = FALSE
+          ))
+        }
+      }, ignoreInit = TRUE)
+    })
+  }
 
   # Faculty identity confirmation handlers
   observeEvent(input$confirm_faculty_identity, {
@@ -255,7 +262,7 @@ server <- function(input, output, session) {
       filter(!is.na(name) & 
                grepl(search_term, tolower(name), fixed = TRUE)) %>%
       arrange(Level, name) %>%
-      head(15)
+      head(MAX_RESIDENT_RESULTS)
     
     cat("Resident search for '", search_term, "' returned ", nrow(filtered), " results\n")
     return(filtered)
@@ -295,31 +302,25 @@ server <- function(input, output, session) {
     do.call(tagList, result_list)
   })
   
-  # Handle resident selection clicks
-  # Handle resident selection clicks (UPDATED - no notifications)
-  observe({
-    resident_results <- values$current_resident_results
-    if (!is.null(resident_results)) {
-      for (i in 1:nrow(resident_results)) {
-        local({
-          resident_index <- i
-          button_id <- paste0("select_resident_", resident_index)
-          
-          observeEvent(input[[button_id]], {
-            if (!is.null(resident_results) && resident_index <= nrow(resident_results)) {
-              values$selected_resident <- resident_results[resident_index, ]
-              
-              cat("Selected resident:", values$selected_resident$name, "\n")
-              values$current_step <- "evaluation_type"
-              
-              # REMOVED: showNotification line
-              # showNotification(paste("Selected resident:", values$selected_resident$name), type = "default")
-            }
-          })
-        })
-      }
-    }
-  })
+  # Handle resident selection clicks.
+  # Same fix as faculty: observers created ONCE for fixed slots, reading the
+  # current results at click time, so a click can never resolve to a resident
+  # from an earlier search.
+  for (i in seq_len(MAX_RESIDENT_RESULTS)) {
+    local({
+      resident_index <- i
+      button_id <- paste0("select_resident_", resident_index)
+
+      observeEvent(input[[button_id]], {
+        resident_results <- values$current_resident_results
+        if (!is.null(resident_results) && resident_index <= nrow(resident_results)) {
+          values$selected_resident <- resident_results[resident_index, ]
+          cat("Selected resident:", values$selected_resident$name, "\n")
+          values$current_step <- "evaluation_type"
+        }
+      }, ignoreInit = TRUE)
+    })
+  }
   
   
   output$selected_resident_info <- renderUI({
