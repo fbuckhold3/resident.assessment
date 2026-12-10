@@ -56,6 +56,20 @@ get_evaluation_types <- function() {
       description = "Single day outpatient clinic evaluation",
       field_prefix = "ass_day"
     ),
+    inbox = list(
+      id = "inbox",
+      name = "Inbasket Management",
+      icon = "📥",
+      description = "Continuity clinic inbasket / portal management",
+      field_prefix = "ass_inbox"
+    ),
+    ccday = list(
+      id = "ccday",
+      name = "Single Day Continuity Clinic",
+      icon = "🩺",
+      description = "Single-visit continuity clinic observation",
+      field_prefix = "ass_ccday"
+    ),
     diamond = list(
       id = "diamond",
       name = "Diamond Team",
@@ -143,7 +157,7 @@ get_available_eval_types_by_division <- function(fac_div) {
     "5" = c("res_ip", "cons", "day", "obs"),  # Gastroenterology
     "6" = c("cons", "day", "obs"),  # Geriatrics
     "7" = c("int_ip", "res_ip", "diamond", "bridge", "day", "obs"),  # GIM - Hospitalist
-    "8" = c("cc", "int_ip", "res_ip", "bridge", "day", "obs"),  # GIM - Primary Care
+    "8" = c("cc", "inbox", "ccday", "int_ip", "res_ip", "bridge", "day", "obs"),  # GIM - Primary Care
     "9" = c("cons", "day", "obs"),  # Hematology / Oncology
     "10" = c("cons", "day", "obs"), # Infectious Disease
     "11" = c("cons", "day", "obs"), # Nephrology
