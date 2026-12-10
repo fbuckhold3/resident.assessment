@@ -444,6 +444,22 @@ build_intern2_form <- function() {
   )
 }
 
+build_inbox_form <- function() {
+  build_dict_assessment_form(
+    field_order = c("ass_inbox_pc6_r1", "ass_inbox_pc6_r2"),
+    form_title = "Inbasket Management Assessment",
+    submit_button_id = "submit_inbox_evaluation"
+  )
+}
+
+build_ccday_form <- function() {
+  build_dict_assessment_form(
+    field_order = c("ass_ccday_pc5_r1", "ass_ccday_pc5_r2", "ass_ccday_pc5_r3"),
+    form_title = "Single Day Continuity Clinic Assessment",
+    submit_button_id = "submit_ccday_evaluation"
+  )
+}
+
 # ============================================================================
 # GENERIC PROGRESSIVE DISCLOSURE FORM BUILDER
 # ============================================================================
@@ -706,6 +722,16 @@ validate_intern2_form <- function(input) {
   return(validate_evaluation_form(input, "intern2", field_names))
 }
 
+validate_inbox_form <- function(input) {
+  field_names <- c("ass_inbox_pc6_r1", "ass_inbox_pc6_r2")
+  return(validate_evaluation_form(input, "inbox", field_names))
+}
+
+validate_ccday_form <- function(input) {
+  field_names <- c("ass_ccday_pc5_r1", "ass_ccday_pc5_r2", "ass_ccday_pc5_r3")
+  return(validate_evaluation_form(input, "ccday", field_names))
+}
+
 # ============================================================================
 # DATA COLLECTION FUNCTIONS (Dynamic)
 # ============================================================================
@@ -909,6 +935,16 @@ collect_senior2_data <- function(input, faculty, resident) {
 collect_intern2_data <- function(input, faculty, resident) {
   field_names <- c("ass_intern2_doc", "ass_intern2_path", "ass_intern2_comm",
                    "ass_intern2_teach", "ass_intern2_sdh")
+  return(collect_evaluation_data(input, faculty, resident, field_names))
+}
+
+collect_inbox_data <- function(input, faculty, resident) {
+  field_names <- c("ass_inbox_pc6_r1", "ass_inbox_pc6_r2")
+  return(collect_evaluation_data(input, faculty, resident, field_names))
+}
+
+collect_ccday_data <- function(input, faculty, resident) {
+  field_names <- c("ass_ccday_pc5_r1", "ass_ccday_pc5_r2", "ass_ccday_pc5_r3")
   return(collect_evaluation_data(input, faculty, resident, field_names))
 }
 

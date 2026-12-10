@@ -612,6 +612,20 @@ server <- function(input, output, session) {
                                build_form_error("Diamond Team form builder function not found.")
                              }
                            },
+                           "inbox" = {
+                             if (exists("build_inbox_form")) {
+                               build_inbox_form()
+                             } else {
+                               build_form_error("Inbasket Management form builder function not found.")
+                             }
+                           },
+                           "ccday" = {
+                             if (exists("build_ccday_form")) {
+                               build_ccday_form()
+                             } else {
+                               build_form_error("Single Day Continuity Clinic form builder function not found.")
+                             }
+                           },
                            "cc" = {
                              if (exists("build_continuity_clinic_form")) {
                                session$sendCustomMessage("setResidentLevel", values$selected_resident$Level)
@@ -1679,6 +1693,22 @@ server <- function(input, output, session) {
       universal_submission_handler("diamond", "Diamond Team", validate_diamond_form, collect_diamond_data)
     } else {
       showNotification("Diamond Team functions not found.", type = "error", duration = 5)
+    }
+  })
+
+  observeEvent(input$submit_inbox_evaluation, {
+    if (exists("validate_inbox_form") && exists("collect_inbox_data")) {
+      universal_submission_handler("inbox", "Inbasket Management", validate_inbox_form, collect_inbox_data)
+    } else {
+      showNotification("Inbasket Management functions not found.", type = "error", duration = 5)
+    }
+  })
+
+  observeEvent(input$submit_ccday_evaluation, {
+    if (exists("validate_ccday_form") && exists("collect_ccday_data")) {
+      universal_submission_handler("ccday", "Single Day Continuity Clinic", validate_ccday_form, collect_ccday_data)
+    } else {
+      showNotification("Single Day Continuity Clinic functions not found.", type = "error", duration = 5)
     }
   })
 
