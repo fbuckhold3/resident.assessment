@@ -502,6 +502,85 @@ server <- function(input, output, session) {
   })
   
   # Handle evaluation type selection
+  # ============================================================================
+  # DRAFT AUTOSAVE (browser side: www/js/assessment.js)
+  # ============================================================================
+
+  # FALSE once the open form has been saved, so a second queued Submit click
+  # cannot write a duplicate. Re-opened each time an evaluation type is chosen.
+  submission_open <- FALSE
+
+  # Evaluation types that share one draft slot (the A/B instrument pairs)
+  draft_family <- function(eval_type) {
+    if (eval_type %in% c("res_ip", "senior2")) return(c("res_ip", "senior2"))
+    if (eval_type %in% c("int_ip", "intern2")) return(c("int_ip", "intern2"))
+    eval_type
+  }
+
+  # Identifies "this faculty member evaluating this resident" in browser storage.
+  # Email is used because a just-added faculty member has no record_id yet.
+  # The name is included because all rotators share record_id 157.
+  draft_context_key <- function() {
+    faculty <- values$selected_faculty
+    resident <- values$selected_resident
+    req(faculty, resident)
+    email <- faculty$fac_email
+    who <- if (is.null(email) || is.na(email) || email == "") faculty$fac_name else email
+    paste(tolower(trimws(who)), resident$record_id, resident$name, sep = "::")
+  }
+
+  observe({
+    session$sendCustomMessage("draftContext", list(key = draft_context_key()))
+  })
+
+  # Sent after the flush so the browser sees the new form, not the previous one
+  start_draft_tracking <- function() {
+    msg <- list(
+      key = paste(draft_context_key(), draft_family(values$selected_eval_type)[1], sep = "::"),
+      eval_type = values$selected_eval_type
+    )
+    session$onFlushed(function() session$sendCustomMessage("draftStart", msg), once = TRUE)
+  }
+
+  observeEvent(input$draft_found, {
+    found <- input$draft_found
+    req(values$selected_eval_type)
+
+    # The draft is on the other A/B version: reopen that one instead
+    if (!identical(found$eval_type, values$selected_eval_type) &&
+        found$eval_type %in% draft_family(values$selected_eval_type)) {
+      values$selected_eval_type <- found$eval_type
+      start_draft_tracking()
+      return()
+    }
+
+    showModal(modalDialog(
+      title = "Restore your unfinished evaluation?",
+      p(paste0("You have an unfinished evaluation for ", values$selected_resident$name,
+               ", last saved ", found$saved_at, ".")),
+      if (isTRUE(found$submit_attempted)) {
+        div(class = "alert alert-warning mb-0",
+            "You had pressed Submit, but the app never confirmed it. It may already be saved. ",
+            "Please check with the program office before submitting it again.")
+      },
+      footer = tagList(
+        actionButton("draft_discard", "Discard", class = "btn btn-outline-secondary"),
+        actionButton("draft_restore", "Restore", class = "btn btn-primary")
+      ),
+      easyClose = FALSE
+    ))
+  })
+
+  observeEvent(input$draft_restore, {
+    removeModal()
+    session$sendCustomMessage("draftRestore", list())
+  })
+
+  observeEvent(input$draft_discard, {
+    removeModal()
+    session$sendCustomMessage("draftDiscard", list())
+  })
+
   observeEvent(input$select_eval_type, {
     eval_type <- input$select_eval_type
 
@@ -510,7 +589,12 @@ server <- function(input, output, session) {
       # instrument. Draw a fresh 50/50 variant per evaluation. The drawn type
       # becomes the active eval type, so the form/submit/headers all follow it
       # (and v2 is named identically, keeping the user blind to which arm).
-      if (eval_type == "res_ip") {
+      # Exception: an unfinished draft on this device keeps the version it was
+      # written on, so restoring never mixes instruments or re-randomizes.
+      draft_version <- intersect(unlist(input$draft_types), draft_family(eval_type))
+      if (length(draft_version) > 0) {
+        eval_type <- draft_version[1]
+      } else if (eval_type == "res_ip") {
         eval_type <- sample(c("res_ip", "senior2"), 1)
         cat("Senior Inpatient randomized to:", eval_type, "\n")
       } else if (eval_type == "int_ip") {
@@ -519,6 +603,8 @@ server <- function(input, output, session) {
       }
 
       values$selected_eval_type <- eval_type
+      submission_open <<- TRUE
+      start_draft_tracking()
 
       if (exists("get_eval_type_display_info")) {
         eval_info <- get_eval_type_display_info(eval_type)
@@ -1321,6 +1407,7 @@ server <- function(input, output, session) {
   # Universal smart refresh function
   universal_smart_refresh <- function(preserve_faculty = TRUE, show_notification = TRUE) {
     cat("=== UNIVERSAL SMART REFRESH ===\n")
+    session$sendCustomMessage("draftStop", list())  # before fields are blanked
     
     # Preserve faculty info if requested
     preserved_faculty <- if (preserve_faculty && !is.null(values$selected_faculty)) {
@@ -1393,6 +1480,7 @@ server <- function(input, output, session) {
 
   # Clear all dynamic assessment form fields (not faculty/resident search)
   clear_assessment_form_fields <- function() {
+    session$sendCustomMessage("draftStop", list())  # before fields are blanked
     for (field in get_all_form_field_names()) {
       try({
         updateTextInput(session, field, value = "")
@@ -1536,6 +1624,16 @@ server <- function(input, output, session) {
   
   # Generic submission handler that works for all evaluation types
   universal_submission_handler <- function(eval_type, eval_type_name, validate_func, collect_func) {
+    if (!submission_open) {
+      cat("Ignored repeat submit for", eval_type, "- already saved\n")
+      return()
+    }
+
+    # Always tell the browser how it went, so it can unlock the Submit button
+    # ("invalid"/"error") or delete the saved draft ("saved").
+    status <- "invalid"
+    on.exit(session$sendCustomMessage("submitResult", list(status = status)), add = TRUE)
+
     tryCatch({
       cat("=== UNIVERSAL SUBMISSION:", toupper(eval_type), "===\n")
       
@@ -1576,6 +1674,7 @@ server <- function(input, output, session) {
       cat("Evaluation data collected for", eval_type, "\n")
       
       # Submit to REDCap
+      status <- "error"  # until REDCap confirms
       result <- submit_evaluation_data(
         eval_data = eval_data,
         eval_type = eval_type,
@@ -1584,6 +1683,8 @@ server <- function(input, output, session) {
         url = url
       )
       
+      status <- "saved"
+      submission_open <<- FALSE
       cat("Submission successful for", eval_type, "\n")
       
       # Success notification

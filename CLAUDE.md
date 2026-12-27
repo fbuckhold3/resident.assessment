@@ -50,6 +50,26 @@ trusting the rollover again next year if the level logic changes.
   displayed but never saved because `collect_day_form()` only handled
   `ass_cons_prof`).
 
+## Draft autosave and submit guard
+
+Unsubmitted answers are kept in the browser's `localStorage` for up to 24
+hours, because phones drop the connection and Shiny then loses the form.
+Browser half: end of `www/js/assessment.js`. Server half: "DRAFT AUTOSAVE" in
+`server.R`.
+
+- Drafts are keyed by faculty email + resident `record_id` + name + type, and
+  only offered after that faculty member confirms their identity. They are
+  not encrypted, and never leave the device.
+- `res_ip`/`senior2` and `int_ip`/`intern2` share one draft slot. A draft
+  reopens the A/B version it was written on; don't re-randomize it.
+- Fields are read from the rendered form, so new assessment types need no
+  draft code, provided the submit button id is `submit_<name>_evaluation`.
+- `submission_open` (server) and the locked Submit button (browser) both stop
+  double submits. A drop mid-submit can still leave a saved evaluation plus a
+  draft; the restore prompt warns about that.
+- Custom message handlers must take one argument or Shiny throws and every
+  handler after it goes unregistered.
+
 ## Adding a new assessment type
 
 1. Fields must exist on the REDCap `assessment` form.
